@@ -1,0 +1,104 @@
+// OpenRecruitOS — Authentication (JWT session cookie + bcrypt password hashing)
+// Kept intentionally simple for the Community Edition.
+// Future commercial versions (SSO/SAML/SCIM) can replace this module behind the same interface.
+
+import { SignJWT, jwtVerify } from "jose";
+import bcrypt from "bcryptjs";
+import { db } from "@/lib/db";
+
+const COOKIE_NAME = "rscr_session";
+const SESSION_DAYS = 7;
+const DEFAULT_DEV_SECRET = "rscr-dev-secret-change-me-in-production";
+
+let warnedInsecureSecret = false;
+
+function secretKey(): Uint8Array {
+  const secret = process.env.JWT_SECRET || DEFAULT_DEV_SECRET;
+  if (
+    process.env.NODE_ENV === "production" &&
+    !warnedInsecureSecret &&
+    (!process.env.JWT_SECRET ||
+      secret === DEFAULT_DEV_SECRET ||
+      secret === "change-me-in-production")
+  ) {
+    warnedInsecureSecret = true;
+    console.warn(
+      "[auth] WARNING: Using default JWT_SECRET in production. Set a strong random JWT_SECRET."
+    );
+  }
+  return new TextEncoder().encode(secret);
+}
+
+export type SessionUser = {
+  id: string;
+  name: string;
+  email: string;
+};
+
+export async function hashPassword(password: string): Promise<string> {
+  return bcrypt.hash(password, 10);
+}
+
+export async function verifyPassword(password: string, hash: string): Promise<boolean> {
+  return bcrypt.compare(password, hash);
+}
+
+export async function createSessionToken(userId: string): Promise<string> {
+  return new SignJWT({ sub: userId })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime(`${SESSION_DAYS}d`)
+    .sign(secretKey());
+}
+
+export async function getSessionUserFromToken(token: string | undefined): Promise<SessionUser | null> {
+  if (!token) return null;
+  try {
+    const { payload } = await jwtVerify(token, secretKey(), { algorithms: ["HS256"] });
+    if (!payload.sub) return null;
+    const user = await db.user.findUnique({
+      where: { id: payload.sub },
+      select: { id: true, name: true, email: true },
+    });
+    return user ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Read the session from a NextRequest cookie jar (API routes). */
+export async function getAuthUser(req: Request): Promise<SessionUser | null> {
+  const cookieHeader = req.headers.get("cookie") || "";
+  const match = cookieHeader
+    .split(";")
+    .map((c) => c.trim())
+    .find((c) => c.startsWith(`${COOKIE_NAME}=`));
+  const token = match ? decodeURIComponent(match.slice(COOKIE_NAME.length + 1)) : undefined;
+  return getSessionUserFromToken(token);
+}
+
+export const SESSION_COOKIE = {
+  name: COOKIE_NAME,
+  options: {
+    httpOnly: true,
+    sameSite: "lax" as const,
+    secure: process.env.COOKIE_SECURE === "true",
+    path: "/",
+    maxAge: SESSION_DAYS * 24 * 60 * 60,
+  },
+};
+
+/** Build a Set-Cookie header value for setting or clearing the session cookie. */
+export function buildSessionCookie(token: string, maxAge = SESSION_COOKIE.options.maxAge): string {
+  const parts = [
+    `${SESSION_COOKIE.name}=${encodeURIComponent(token)}`,
+    `Path=${SESSION_COOKIE.options.path}`,
+    "HttpOnly",
+    "SameSite=Lax",
+    `Max-Age=${maxAge}`,
+  ];
+  if (SESSION_COOKIE.options.secure) {
+    parts.push("Secure");
+  }
+  return parts.join("; ");
+}
