@@ -2,8 +2,6 @@
 
 **A Self-Hostable Applicant Tracking System**
 
-Built and maintained by **Ankur Singh Rawat**.
-
 Recruitment Sourcing and Client Research (**RSCR**) is a lightweight, self-hostable Applicant Tracking System (ATS) designed around six core modules without unnecessary complexity:
 
 1. **Job Management** - Create, edit, open, close, and delete job postings.
