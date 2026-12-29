@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { ApiError, handle, json, readJson, requireAuth, str } from "@/lib/api";
+import { validInterviewDate, validInterviewTime } from "@/lib/interview-time";
 
 /** GET /api/interviews — all interviews with application → candidate & job context */
 export async function GET(req: Request) {
@@ -36,7 +37,9 @@ export async function POST(req: Request) {
     const time = str(body.time).trim();
     if (!applicationId) throw new ApiError(400, "Application is required");
     if (!interviewer) throw new ApiError(400, "Interviewer is required");
-    if (!date || !time) throw new ApiError(400, "Date and time are required");
+    if (!validInterviewDate(date) || !validInterviewTime(time)) {
+      throw new ApiError(400, "Provide a valid date and time");
+    }
 
     const application = await db.application.findUnique({ where: { id: applicationId } });
     if (!application) throw new ApiError(404, "Application not found");

@@ -1,20 +1,16 @@
-// OpenRecruitOS — Next.js instrumentation hook (runs once on server boot)
+// RSCR — Next.js instrumentation hook (runs once on server boot)
 //
 // Auto-seeds the demo dataset when the database is completely empty, so a
 // fresh clone / fresh volume boots into a working demo instead of an empty
 // state. Policy:
 //   SEED_DEMO_DATA=false   → never seed (clean production instance)
-//   SEED_DEMO_DATA=true    → seed if empty (any environment)
-//   unset                  → seed if empty in development only
+// Production never seeds automatically. Development requires an explicit opt-in.
 // The seeder itself is idempotent and double-checks that the DB is empty.
 
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
 
-  const mode = process.env.SEED_DEMO_DATA;
-  const allowed =
-    mode === "false" ? false : mode === "true" ? true : process.env.NODE_ENV !== "production";
-  if (!allowed) return;
+  if (process.env.NODE_ENV === "production" || process.env.SEED_DEMO_DATA !== "true") return;
 
   try {
     const { seedDemoData } = await import("@/lib/seed");

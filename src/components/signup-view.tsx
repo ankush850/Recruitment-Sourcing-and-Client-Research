@@ -15,14 +15,17 @@ export function SignupView({
   onSignup,
   onBackToSignIn,
   firstRun,
+  tokenRequired,
 }: {
   onSignup: (user: SessionUser) => void;
   onBackToSignIn: () => void;
   firstRun: boolean;
+  tokenRequired: boolean;
 }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [token, setToken] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -35,8 +38,8 @@ export function SignupView({
       setError("Please enter a valid email address");
       return;
     }
-    if (password.length < 6) {
-      setError("Password must be at least 6 characters");
+    if (password.length < 12 || new TextEncoder().encode(password).length > 72) {
+      setError("Use at least 12 characters and at most 72 UTF-8 bytes");
       return;
     }
     if (password !== confirm) {
@@ -46,7 +49,7 @@ export function SignupView({
 
     setBusy(true);
     try {
-      const user = await apiClient.register(name.trim(), email.trim(), password);
+      const user = await apiClient.register(name.trim(), email.trim(), password, token);
       toast.success(firstRun ? `Workspace ready — welcome, ${user.name}!` : `Welcome aboard, ${user.name}!`);
       onSignup(user);
     } catch (err) {
@@ -111,7 +114,7 @@ export function SignupView({
                 id="password"
                 type="password"
                 autoComplete="new-password"
-                placeholder="At least 6 characters"
+                placeholder="At least 12 characters"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 minLength={6}
@@ -141,6 +144,13 @@ export function SignupView({
               </div>
             )}
 
+            {tokenRequired && (
+              <div className="space-y-2">
+                <Label htmlFor="registration-token">Registration token</Label>
+                <Input id="registration-token" type="password" autoComplete="off" required
+                  value={token} onChange={(event) => setToken(event.target.value)} />
+              </div>
+            )}
             <Button type="submit" className="w-full" size="lg" disabled={busy}>
               {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <UserPlus className="mr-2 h-4 w-4" />}
               {busy ? "Creating account…" : firstRun ? "Create workspace account" : "Create account"}

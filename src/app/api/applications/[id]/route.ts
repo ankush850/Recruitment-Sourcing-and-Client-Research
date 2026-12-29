@@ -43,7 +43,7 @@ export async function PUT(req: Request, { params }: Params) {
     }
 
     const application = await db.application.update({
-      where: { id },
+      where: { id, stage: existing.stage },
       data: {
         stage,
         status: statusForStage(stage),

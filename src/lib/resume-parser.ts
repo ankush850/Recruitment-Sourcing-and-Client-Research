@@ -1,4 +1,4 @@
-// OpenRecruitOS — Basic resume parsing (Community Edition)
+// RSCR — Basic resume parsing (Community Edition)
 //
 // MODULARITY NOTE:
 // `ResumeParser` is the stable contract consumed by the API layer. The shipped
@@ -90,11 +90,16 @@ function extractEmail(text: string): string {
 
 function extractPhone(text: string): string {
   // Matches +91 98765 43210 / (123) 456-7890 / 9876543210 etc.
-  const m =
-    text.match(/(?:\+\d{1,3}[\s-]?)?(?:\(\d{2,5}\)[\s-]?)?\d{3,5}[\s-]?\d{3,5}[\s-]?\d{0,5}/) || [];
-  const cleaned = (m[0] || "").trim();
-  const digits = cleaned.replace(/\D/g, "");
-  return digits.length >= 10 && digits.length <= 13 ? cleaned : "";
+  const phonePattern = /(?<![\w@])(?:\+\d{1,3}[ .-]?)?(?:\(\d{2,5}\)[ .-]?)?\d(?:[ .-]?\d){5,14}(?!\w)/g;
+  const lines = text.split(/\r?\n/);
+  const labeled = lines.filter((line) => /\b(?:phone|mobile|tel)\b/i.test(line));
+  for (const line of [...labeled, ...lines]) {
+    for (const [phone] of line.replace(EMAIL_RE, "").matchAll(phonePattern)) {
+      const digits = phone.replace(/\D/g, "").length;
+      if (digits >= (phone.startsWith("+") ? 8 : 10) && !/^\d{4}-\d{4}$/.test(phone)) return phone;
+    }
+  }
+  return "";
 }
 
 function extractName(text: string): string {
@@ -109,16 +114,14 @@ function extractName(text: string): string {
     if (line.length < 3 || line.length > 48) continue;
     // Skip obvious section headers / labels
     if (/^(curriculum|resume|curriculum vitae|profile summary|objective|summary)/i.test(line)) continue;
-    // 2-4 words, letters/spaces/dots only → likely a name
+    if (/\b(engineer|analyst|developer|manager|specialist|consultant|designer|recruiter|director|intern|education|skills|experience)\b/i.test(line)) continue;
     const words = line.split(/\s+/);
     const looksLikeName =
       words.length >= 2 &&
       words.length <= 4 &&
-      words.every((w) => /^[A-Za-z.'-]+$/.test(w));
+      words.every((w) => /^\p{L}[\p{L}\p{M}.'’-]*$/u.test(w));
     if (looksLikeName) {
-      return words
-        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-        .join(" ");
+      return line;
     }
   }
   return "";
@@ -155,35 +158,21 @@ function hasSkill(hay: string, skill: string): boolean {
 function extractSkills(text: string): string {
   const found: string[] = [];
   for (const skill of SKILLS_DICTIONARY) {
-    if (
-      hasSkill(text, skill) &&
-      !found.some((f) => f.toLowerCase() === skill.toLowerCase())
-    ) {
-      found.push(skill);
-    }
-    if (found.length >= 12) break;
+    if (skill === "REST" && hasSkill(text, "REST API")) continue;
+    if (skill === "Tailwind" && hasSkill(text, "Tailwind CSS")) continue;
+    if (hasSkill(text, skill)) found.push(skill);
   }
   return found.join(", ");
 }
 
 function extractExperience(text: string): string {
-  // Prefer an explicit "X years" statement
-  const m = text.match(/(\d{1,2})\+?\s*(?:years?|yrs?)/i);
-  if (m) return `${m[1]} years`;
-  // Approximate from the earliest 4-digit year mentioned
-  const years = Array.from(text.matchAll(/\b(19|20)\d{2}\b/g)).map((x) => parseInt(x[0], 10));
-  if (years.length) {
-    const earliest = Math.min(...years);
-    if (earliest > 1980 && earliest <= new Date().getFullYear()) {
-      const span = new Date().getFullYear() - earliest;
-      if (span > 0) return `${span} years`;
-    }
-  }
+  const stated = text.match(/\b(\d{1,2}(?:\.\d+)?\+?)[ \t]*(?:years?|yrs?)[ \t]+(?:of[ \t]+)?(?:\p{L}+[ \t]+){0,2}experience\b/iu);
+  if (stated) return `${stated[1]} years`;
   return "";
 }
 
 const DEGREE_RE =
-  /\b(?:B\.?E\.?|B\.?Tech\.?|B\.?Sc\.?|B\.?Com\.?|B\.?C\.?A\.?|B\.?B\.?A\.?|B\.?A\.?|M\.?E\.?|M\.?Tech\.?|M\.?Sc\.?|M\.?Com\.?|M\.?C\.?A\.?|M\.?B\.?A\.?|M\.?A\.?|Ph\.?D\.?|Diploma|High School|Intermediate|XII|X)\b[^\n]{0,90}/i;
+  /\b(?:B\.?E\.?|B\.?Tech\.?|B\.?Sc\.?|B\.?Com\.?|B\.?C\.?A\.?|B\.?B\.?A\.?|B\.?A\.?|M\.?E\.?|M\.?Tech\.?|M\.?Sc\.?|M\.?Com\.?|M\.?C\.?A\.?|M\.?B\.?A\.?|M\.?A\.?|Ph\.?D\.?|Bachelor(?:'s)?|Master(?:'s)?|Diploma|High School|Intermediate|XII)\b[^\n]{0,90}/i;
 
 function extractEducation(text: string): string {
   const section = getSection(text, ["education", "academic", "qualification"]);

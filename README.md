@@ -1,184 +1,116 @@
 # Recruitment Sourcing and Client Research (RSCR)
 
-**A Self-Hostable Applicant Tracking System**
+RSCR is a self-hosted applicant tracking system for one trusted recruiting team. It manages internal job records, candidate profiles, applications, interviews and hiring activity. It can prefill candidate profiles from PDF, DOCX and legacy DOC files. Recruiters review extracted values before saving.
 
-Recruitment Sourcing and Client Research (**RSCR**) is a lightweight, self-hostable Applicant Tracking System (ATS) designed around six core modules without unnecessary complexity:
+The app does not currently connect to external job boards, source candidates online or research prospective clients.
 
-1. **Job Management** - Create, edit, open, close, and delete job postings.
-2. **Candidate Management** - Maintain candidate profiles, resumes, skills, notes, and tags.
-3. **Application and Pipeline** - Visual Kanban board with full stage transition history.
-4. **Resume Parsing** - Upload PDF, DOC, and DOCX resumes with deterministic field extraction.
-5. **Interview Management** - Schedule, complete, cancel, and record interview feedback.
-6. **Dashboard** - Headline recruitment metrics, pipeline breakdown, and recent activity feed.
+## Local development
 
----
+Use Node.js 24 LTS and npm. Run the commands from the repository root.
 
-## Tech Stack
-
-| Layer | Technology |
-| --- | --- |
-| Frontend | Next.js (App Router), TypeScript, Tailwind CSS, shadcn/ui |
-| Backend | Node.js runtime, TypeScript, Next.js Route Handlers (REST API) |
-| Database | SQLite (default) or PostgreSQL via Prisma ORM |
-| Authentication | JWT session cookies (HttpOnly) with bcrypt password hashing |
-| File Storage | Local filesystem driver behind a pluggable storage interface |
-| Deployment | Docker and Docker Compose |
-
----
-
-## Quick Start (Docker)
-
-```bash
-git clone https://github.com/ankush850/Recruitment-Sourcing-and-Client-Research.git
-cd Recruitment-Sourcing-and-Client-Research
-docker compose up -d
+```sh
+npm ci
+npm run db:generate
 ```
 
-Open `http://localhost:3000` and sign in with the seeded demo account:
+On Windows PowerShell, prepare the local configuration and database directory.
 
-| Email | Password |
-| --- | --- |
-| `admin@rscr.app` | `admin123` |
-
-Demo data (5 jobs, 15 candidates, applications across all pipeline stages, 3 hires, and 5 interviews) is seeded automatically on first startup when the database is empty. Set `SEED_DEMO_DATA=false` to disable automatic seeding.
-
-### PostgreSQL Setup
-
-The default Docker Compose configuration uses SQLite with zero external dependencies. To run with PostgreSQL instead:
-
-```bash
-docker compose -f docker-compose.postgres.yml up -d
+```powershell
+Copy-Item .env.example .env
+New-Item -ItemType Directory -Path db -Force
 ```
 
-This builds the application against the PostgreSQL Prisma schema and starts a `postgres:16` container.
+On macOS or Linux, use these commands.
 
----
-
-## Local Installation (Without Docker)
-
-**Prerequisites:** Node.js 20+ (or Bun) and npm, bun, or pnpm. No external database server is required because SQLite is configured by default.
-
-```bash
-# 1. Clone the repository
-git clone https://github.com/ankush850/Recruitment-Sourcing-and-Client-Research.git
-cd Recruitment-Sourcing-and-Client-Research
-
-# 2. Install dependencies
-npm install
-
-# 3. Create your environment file
+```sh
 cp .env.example .env
+mkdir -p db
+```
 
-# 4. Push the database schema
-npm run db:push
+The template stores SQLite data in `db/rscr.db` and uploads in `uploads/`.
 
-# 5. Start the development server
+```sh
+npm run db:deploy
 npm run dev
 ```
 
-Open `http://localhost:3000` in your browser.
+Open `http://localhost:3000` to create the first account. Keep development instances on trusted networks. To try the demo locally, set `SEED_DEMO_DATA=true` before creating any accounts or jobs. The demo login is `admin@rscr.app` with password `admin123`. It includes five jobs, 15 candidates, 16 applications, five interviews, two hires and two rejections. Run `npm run db:seed` to seed manually with that setting. Turning seeding off leaves existing demo accounts and records in place. Use a fresh database for real work.
 
-On the first run against an empty database, demo data is seeded automatically when `SEED_DEMO_DATA=true` (the default in `.env.example`). You can also seed manually using `bun run db:seed` or disable seeding with `SEED_DEMO_DATA=false` and create your own account through the sign-up page.
+## Build and run
 
-| Email | Password |
-| --- | --- |
-| `admin@rscr.app` | `admin123` |
-
-### Available Scripts
-
-| Command | Description |
-| --- | --- |
-| `npm run dev` | Start the development server (auto-seeds empty database) |
-| `npm run build` | Create a standalone production build |
-| `npm run start` | Start the production server |
-| `npm run lint` | Run ESLint across the project |
-| `npm run db:push` | Push the Prisma schema to the configured database |
-| `npm run db:seed` | Seed demo data manually (requires Bun) |
-
-To switch to PostgreSQL locally, update the datasource provider in `prisma/schema.prisma` to `postgresql` (a reference schema is provided at `prisma/schema.postgres.prisma`), set `DATABASE_URL` in `.env`, and run `npm run db:push`.
-
----
-
-## Accounts and Authentication
-
-1. **First-Run Setup:** When deployed with an empty database and seeding disabled, RSCR detects that no user accounts exist and presents a workspace setup screen to create the initial account.
-2. **Open Sign-Up:** Additional recruiters can register accounts from the sign-in screen using their name, email, and password.
-3. **Demo Seed:** Running with `SEED_DEMO_DATA=true` creates the `admin@rscr.app` / `admin123` demo account alongside sample recruitment data.
-
----
-
-## Core Workflow
-
-The end-to-end hiring workflow follows a structured pipeline:
-
-```text
-Login -> Create Job -> Create Candidate -> Upload and Parse Resume
-  -> Review Profile -> Apply to Job -> Applied -> Screening -> Interview
-  -> Schedule Interview -> Complete Interview -> Feedback -> Selected -> Hired
+```sh
+npm run build
+npm start
 ```
 
-Candidates can also be moved to the `Rejected` terminal stage or have their jobs closed at any time. Pipeline stage transitions are supported via drag-and-drop on the Kanban board as well as card action menus for touch devices.
+The build type-checks the application, downloads the configured Google fonts and copies static files into the standalone build. Production startup requires a unique `JWT_SECRET` of at least 32 bytes. If starting the built server locally, set `HOSTNAME=127.0.0.1` to bind it to loopback. Set `COOKIE_SECURE=true` when using HTTPS.
 
----
+### Docker Compose
 
-## Project Structure
+Copy `.env.example` to `.env`. Generate separate random values for `JWT_SECRET` and `REGISTRATION_TOKEN`, for example by running this command once for each value.
 
-```text
-src/
-  app/
-    page.tsx                   # Single-page application shell (auth and all views)
-    api/                       # REST API route handlers
-      auth/                    #   login, logout, register, me, password, status
-      jobs/                    #   /api/jobs, /api/jobs/:id
-      candidates/              #   /api/candidates, /api/candidates/:id
-      candidates/parse-resume/ #   resume upload and deterministic parsing
-      applications/            #   /api/applications, /api/applications/:id
-      interviews/              #   /api/interviews, /api/interviews/:id
-      dashboard/               #   metrics, pipeline counts, and recent activity
-      resumes/                 #   authenticated resume download
-  components/                  # Application views and UI components
-  lib/
-    auth.ts                    # JWT session management and bcrypt helpers
-    storage.ts                 # StorageDriver interface and local filesystem driver
-    resume-parser.ts           # ResumeParser interface and deterministic parser
-    constants.ts               # Pipeline stages, statuses, and application constants
-    client.ts                  # Typed frontend API client
-prisma/
-  schema.prisma                # SQLite datasource (default)
-  schema.postgres.prisma       # PostgreSQL datasource variant
-scripts/
-  seed.ts                      # Standalone demo data seeder
-Dockerfile                     # Multi-stage container build (sqlite or postgresql)
-docker-compose.yml             # Single-container SQLite deployment
-docker-compose.postgres.yml    # Application + PostgreSQL 16 deployment
+```sh
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
----
+For SQLite, run `docker compose up -d --build`. For PostgreSQL, also set a strong, URL-safe `POSTGRES_PASSWORD` and run `docker compose -f docker-compose.postgres.yml up -d --build`. Each configuration binds to loopback by default. Open `http://localhost:3000` and enter the registration token on the setup page. Clear the token and recreate the app container to disable registration, or rotate it before sharing it again.
 
-## Database Model
+The container runs as the non-root Node user. Before upgrading an existing root-owned deployment, back up the database and uploads and grant the new container user write access to those volumes. For an existing PostgreSQL volume, changing the Compose variable alone does not change the database password. Change it in PostgreSQL before updating the application connection string.
 
-The data model consists of six core entities:
+Container startup applies the checked-in Prisma migrations for the selected provider. Back up your database and upload volume before upgrading. To switch providers, use a separate database and migrate the data deliberately.
 
-- **User** - Recruiter account credentials with bcrypt-hashed passwords.
-- **Job** - Position title, description, required skills, experience, location, salary, employment type, and status (`Open` or `Closed`).
-- **Candidate** - Contact details, stored resume reference, skills, experience, education, notes, and tags.
-- **Application** - Links a candidate to a job with current pipeline stage, derived status, and application timestamp.
-- **ApplicationHistory** - Audit trail of every stage transition (`previousStage` to `newStage`).
-- **Interview** - Scheduled session linked to an application with interviewer, date, time, status (`Scheduled`, `Completed`, or `Cancelled`), and feedback.
+### Upgrade a database created before migrations
 
-Pipeline stages: `Applied` -> `Screening` -> `Interview` -> `Selected` -> `Hired`, with `Rejected` as a separate terminal stage.
+1. Stop app instances and take a backup. For SQLite, copy the database and any remaining WAL files together after stopping all writers, or use SQLite's backup command. For PostgreSQL, take a custom-format dump with `pg_dump`. Verify either backup by restoring to an independent database before changing production.
+2. For a local SQLite installation that predates the migration history, run `npm run db:baseline`. For a local PostgreSQL installation, run `npm run db:baseline -- prisma/postgres/schema.prisma`. For Compose, run `docker compose run --rm --entrypoint node app scripts/baseline.mjs`, adding the PostgreSQL Compose file option if applicable. Keep the database service available.
+3. The baseline command checks that the live schema matches the original migration before recording it. If the check fails, inspect the schema differences and resolve them before continuing.
+4. Run `npm run db:deploy` for SQLite or `npm run db:deploy -- --schema prisma/postgres/schema.prisma` for PostgreSQL. Compose runs the selected migrations when you start the app service.
 
----
+## Accounts and candidate data
 
-## Security
+- All accounts share the workspace. Give accounts only to recruiters who should have access to its records and files. Production signup requires the configured token. Local development without a token allows only the initial account.
+- Password hashes use bcrypt. Changing a password invalidates previous cookies and refreshes the current one. Cookies issued before this release require a new sign-in.
+- Before exposing a production instance, serve it over HTTPS behind a reverse proxy with login and upload rate limits. Set secure cookies and keep the database and upload directory private. The supplied Caddyfile is a local proxy example.
+- Uploads use a 10 MiB file limit and file signature checks. Scanned documents may need OCR outside RSCR. The parser uses heuristics, so confirm names, contact data, experience and education before saving.
+- Uploading a résumé stores it before the candidate is saved. Downloads require a reference from a saved candidate. Detached files become eligible for quarantine after 24 hours. Back up the database and upload volume together.
 
-- Passwords are hashed using bcrypt and validated with length constraints.
-- Sessions use HS256-signed JWTs stored in `HttpOnly`, `SameSite=Lax` cookies.
-- All operational API routes enforce session authentication.
-- Resume uploads validate file extensions and file signatures (magic bytes) and enforce a 10 MB size limit.
-- Resume downloads are authenticated and protected against path traversal and header injection.
-- Set a strong random `JWT_SECRET` in production (see `.env.example`), and set `COOKIE_SECURE=true` when serving over HTTPS.
+### Résumé retention
 
----
+Run `npm run resumes:retention` to preview the number of old, unattached files. Stop every app instance before moving files, then run `npm run resumes:retention -- --apply --app-stopped`. In Compose, stop the app service and run `docker compose run --rm --entrypoint node app scripts/resume-retention.mjs --apply --app-stopped` with the matching Compose file. PostgreSQL must stay online.
 
-**Author:** Ankur Singh Rawat
+The command moves eligible files into a new folder under `UPLOAD_DIR/quarantine`. The app cannot download them from there. Review the quarantine and dispose of it according to your retention policy. To recover a file, move it back to the `resumes` directory under the original name.
+
+## Hiring workflow
+
+Create a job and candidate, attach a résumé, and add the candidate to an open job. Move the application across Applied, Screening, Interview, Selected and Hired or Rejected with the Kanban board or card menu. Recruiters can move records back to correct mistakes. Each change adds a history entry. Deleting an application removes its history and interviews.
+
+Interview scheduling, completion and feedback are separate from application stages. Upcoming interview counts use the server's local date and time. Set the server timezone consistently with the team's scheduling conventions.
+
+## Development checks
+
+| Command | Purpose |
+| --- | --- |
+| `npm run lint` | Check source with ESLint |
+| `npm run typecheck` | Run TypeScript type checking |
+| `npm test` | Test parsing, API guards, migrations, backup restore and retention using temporary data |
+| `npm run test:browser` | Exercise workspace setup, job creation and résumé intake in Chromium after building the app |
+| `npm run build` | Build the standalone Next.js app |
+| `npm run db:generate` | Regenerate the Prisma client for the active schema |
+| `npm run db:deploy` | Apply checked-in migrations |
+| `npm run db:baseline` | Adopt the initial migration after verifying a matching legacy schema |
+| `npm run db:seed` | Seed a private development demo when enabled |
+
+The test suite requires the default SQLite Prisma client. It creates its own temporary database and does not use your local data.
+
+Install Chromium for browser tests with `npx playwright install chromium`. On Windows with Microsoft Edge installed, you can set `RSCR_BROWSER_CHANNEL=msedge` instead. The Compose CI job exercises both database providers.
+
+## Layout
+
+- `src/components` contains the React views.
+- `src/app/api` contains the Next.js REST endpoints for authentication, dashboard, jobs, candidates, applications, interviews and résumé downloads.
+- `src/lib` contains the auth, storage, parser and demo data code.
+- `prisma` contains the SQLite and PostgreSQL schemas for users, jobs, candidates, applications, history and interviews.
+- `scripts` contains deployment helpers and document fixtures.
+- `tests` contains the regression suites.
+
+Developed by Ankur Singh Rawat.

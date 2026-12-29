@@ -73,15 +73,11 @@ export async function PUT(req: Request, { params }: Params) {
       data,
       include: { _count: { select: { applications: true } } },
     });
-    if ("resume" in data && existing.resume && existing.resume !== data.resume) {
-      const { getStorage } = await import("@/lib/storage");
-      await getStorage().delete(existing.resume);
-    }
     return json(candidate);
   });
 }
 
-/** DELETE /api/candidates/:id — also removes the stored resume file */
+/** DELETE /api/candidates/:id — the retention job handles the detached file. */
 export async function DELETE(req: Request, { params }: Params) {
   return handle(async () => {
     await requireAuth(req);
@@ -89,10 +85,6 @@ export async function DELETE(req: Request, { params }: Params) {
     const existing = await db.candidate.findUnique({ where: { id } });
     if (!existing) throw new ApiError(404, "Candidate not found");
     await db.candidate.delete({ where: { id } });
-    if (existing.resume) {
-      const { getStorage } = await import("@/lib/storage");
-      await getStorage().delete(existing.resume);
-    }
     return json({ ok: true });
   });
 }

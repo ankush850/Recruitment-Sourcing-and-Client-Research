@@ -47,8 +47,8 @@ export function SettingsView({
   async function handlePasswordChange(e: FormEvent) {
     e.preventDefault();
     setPasswordError(null);
-    if (newPassword.length < 6) {
-      setPasswordError("New password must be at least 6 characters");
+    if (newPassword.length < 12 || new TextEncoder().encode(newPassword).length > 72) {
+      setPasswordError("Use at least 12 characters and at most 72 UTF-8 bytes");
       return;
     }
     if (newPassword !== confirmPassword) {

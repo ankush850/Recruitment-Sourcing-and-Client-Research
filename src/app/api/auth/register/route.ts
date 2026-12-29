@@ -1,19 +1,15 @@
-// OpenRecruitOS — Account registration (Community Edition: open sign-up)
-// Keeps the same contract as login: returns the user and sets the session cookie,
-// so a new account lands straight in the workspace. SSO/invites can replace this
-// module in commercial versions behind the same interface.
-
+import { createHash, timingSafeEqual } from "node:crypto";
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { buildSessionCookie, createSessionToken, hashPassword } from "@/lib/auth";
+import { buildSessionCookie, createSessionToken, hashPassword, validNewPassword } from "@/lib/auth";
 import { ApiError, handle, json, readJson, str } from "@/lib/api";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const MIN_PASSWORD_LENGTH = 6;
-const MAX_PASSWORD_LENGTH = 128;
+const digest = (value: string) => createHash("sha256").update(value).digest();
 
 export async function POST(req: Request) {
   return handle(async () => {
-    const body = await readJson<{ name?: string; email?: string; password?: string }>(req);
+    const body = await readJson<{ name?: string; email?: string; password?: string; token?: string }>(req);
     const name = str(body.name).trim();
     const email = str(body.email).trim().toLowerCase();
     const password = str(body.password);
@@ -24,22 +20,42 @@ export async function POST(req: Request) {
     if (!email || !EMAIL_RE.test(email) || email.length > 254) {
       throw new ApiError(400, "Please enter a valid email address");
     }
-    if (!password || password.length < MIN_PASSWORD_LENGTH || password.length > MAX_PASSWORD_LENGTH) {
-      throw new ApiError(400, `Password must be between ${MIN_PASSWORD_LENGTH} and ${MAX_PASSWORD_LENGTH} characters`);
+    if (!validNewPassword(password)) {
+      throw new ApiError(400, "Use at least 12 characters and at most 72 UTF-8 bytes");
     }
 
-    const existing = await db.user.findUnique({ where: { email }, select: { id: true } });
-    if (existing) {
-      throw new ApiError(409, "An account with this email already exists. Try signing in instead.");
+    const configuredToken = process.env.REGISTRATION_TOKEN;
+    if (process.env.NODE_ENV === "production" && configuredToken && Buffer.byteLength(configuredToken) < 32) {
+      throw new ApiError(503, "Workspace registration is misconfigured");
+    }
+    if (configuredToken && !timingSafeEqual(digest(configuredToken), digest(str(body.token)))) {
+      throw new ApiError(403, "A valid registration token is required");
+    }
+    if (!configuredToken && (process.env.NODE_ENV === "production" || await db.user.count() > 0)) {
+      throw new ApiError(403, "Registration is disabled. Contact the workspace operator.");
     }
 
     const passwordHash = await hashPassword(password);
-    const user = await db.user.create({
-      data: { name, email, password: passwordHash },
-      select: { id: true, name: true, email: true },
-    });
+    let user;
+    try {
+      user = await db.$transaction(async (tx) => {
+        if (!configuredToken && await tx.user.count() > 0) {
+          throw new ApiError(403, "Workspace setup has already been completed");
+        }
+        return tx.user.create({
+          data: { name, email, password: passwordHash },
+          select: { id: true, name: true, email: true },
+        });
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError &&
+          ["P2002", "P2034", "P1008"].includes(error.code)) {
+        throw new ApiError(409, "Registration conflicted with another request. Sign in or retry.");
+      }
+      throw error;
+    }
 
-    const token = await createSessionToken(user.id);
+    const token = await createSessionToken(user.id, passwordHash);
     const res = json(user);
     res.headers.append("Set-Cookie", buildSessionCookie(token));
     return res;

@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { Prisma } from "@prisma/client";
 import { ApiError, handle, json, readJson, requireAuth, str } from "@/lib/api";
 
 /** GET /api/applications — full list with candidate, job, stage history and interviews */
@@ -33,31 +34,33 @@ export async function POST(req: Request) {
     const jobId = str(body.jobId);
     if (!candidateId || !jobId) throw new ApiError(400, "candidateId and jobId are required");
 
-    const candidate = await db.candidate.findUnique({ where: { id: candidateId } });
-    if (!candidate) throw new ApiError(404, "Candidate not found");
-    const job = await db.job.findUnique({ where: { id: jobId } });
-    if (!job) throw new ApiError(404, "Job not found");
-
-    const dup = await db.application.findUnique({
-      where: { candidateId_jobId: { candidateId, jobId } },
-    });
-    if (dup) throw new ApiError(409, "This candidate is already applied to this job");
-
-    const application = await db.application.create({
-      data: {
-        candidateId,
-        jobId,
-        stage: "Applied",
-        status: "Active",
-        history: { create: { previousStage: "", newStage: "Applied" } },
-      },
-      include: {
-        candidate: { select: { id: true, name: true, email: true, phone: true, skills: true, experience: true, location: true, resume: true, resumeName: true } },
-        job: { select: { id: true, title: true, location: true, employmentType: true, status: true } },
-        history: true,
-        interviews: true,
-      },
-    });
+    const application = await db.$transaction(async (tx) => {
+      const candidate = await tx.candidate.findUnique({ where: { id: candidateId }, select: { id: true } });
+      if (!candidate) throw new ApiError(404, "Candidate not found");
+      const job = await tx.job.findUnique({ where: { id: jobId }, select: { status: true } });
+      if (!job) throw new ApiError(404, "Job not found");
+      if (job.status !== "Open") throw new ApiError(409, "Applications require an open job");
+      const duplicate = await tx.application.findUnique({
+        where: { candidateId_jobId: { candidateId, jobId } },
+        select: { id: true },
+      });
+      if (duplicate) throw new ApiError(409, "This candidate is already applied to this job");
+      return tx.application.create({
+        data: {
+          candidateId,
+          jobId,
+          stage: "Applied",
+          status: "Active",
+          history: { create: { previousStage: "", newStage: "Applied" } },
+        },
+        include: {
+          candidate: { select: { id: true, name: true, email: true, phone: true, skills: true, experience: true, location: true, resume: true, resumeName: true } },
+          job: { select: { id: true, title: true, location: true, employmentType: true, status: true } },
+          history: true,
+          interviews: true,
+        },
+      });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     return json(application, 201);
   });
 }
