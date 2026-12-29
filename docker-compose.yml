@@ -20,12 +20,14 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Set a random JWT_SECRET in .env}
       REGISTRATION_TOKEN: ${REGISTRATION_TOKEN:-}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      RSCR_PUBLIC_ORIGIN: ${RSCR_PUBLIC_ORIGIN:-}
       UPLOAD_DIR: /app/uploads
       SEED_DEMO_DATA: "false"
     volumes:
       - app-db:/app/db
       - app-uploads:/app/uploads
     restart: unless-stopped
+    mem_limit: 768m
 
 volumes:
   app-db:

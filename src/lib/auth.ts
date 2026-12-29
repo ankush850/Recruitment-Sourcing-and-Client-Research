@@ -6,6 +6,8 @@ import { SignJWT, jwtVerify } from "jose";
 import bcrypt from "bcryptjs";
 import { createHmac } from "node:crypto";
 import { db } from "@/lib/db";
+import { closeSession, openSession, sessionActive } from "@/lib/session-state";
+export { accountEnabled } from "@/lib/session-state";
 
 const COOKIE_NAME = "rscr_session";
 const SESSION_DAYS = 7;
@@ -43,7 +45,10 @@ export async function verifyPassword(password: string, hash: string): Promise<bo
 }
 
 export async function createSessionToken(userId: string, passwordHash: string): Promise<string> {
+  const id = await openSession(userId);
+  if (!id) throw new Error("Account disabled");
   return new SignJWT({ sub: userId, credential: credentialTag(passwordHash) })
+    .setJti(id)
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(`${SESSION_DAYS}d`)
@@ -54,7 +59,7 @@ export async function getSessionUserFromToken(token: string | undefined): Promis
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, secretKey(), { algorithms: ["HS256"] });
-    if (!payload.sub) return null;
+    if (!payload.sub || !await sessionActive(payload.sub, payload.jti)) return null;
     const user = await db.user.findUnique({
       where: { id: payload.sub },
       select: { id: true, name: true, email: true, password: true },
@@ -67,19 +72,28 @@ export async function getSessionUserFromToken(token: string | undefined): Promis
 }
 
 /** Read the session from a NextRequest cookie jar (API routes). */
-export async function getAuthUser(req: Request): Promise<SessionUser | null> {
+function readSessionCookie(req: Request): string | undefined {
   const cookieHeader = req.headers.get("cookie") || "";
   const match = cookieHeader
     .split(";")
     .map((c) => c.trim())
     .find((c) => c.startsWith(`${COOKIE_NAME}=`));
-  let token: string | undefined;
   try {
-    token = match ? decodeURIComponent(match.slice(COOKIE_NAME.length + 1)) : undefined;
+    return match ? decodeURIComponent(match.slice(COOKIE_NAME.length + 1)) : undefined;
   } catch {
-    return null;
+    return undefined;
   }
-  return getSessionUserFromToken(token);
+}
+
+export async function getAuthUser(req: Request): Promise<SessionUser | null> {
+  return getSessionUserFromToken(readSessionCookie(req));
+}
+
+export async function revokeRequestSession(req: Request) {
+  const token = readSessionCookie(req);
+  if (!token) return;
+  const verified = await jwtVerify(token, secretKey(), { algorithms: ["HS256"] }).catch(() => null);
+  if (verified?.payload.sub) await closeSession(verified.payload.sub, verified.payload.jti);
 }
 
 export const SESSION_COOKIE = {

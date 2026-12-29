@@ -4,7 +4,7 @@ import { getAuthUser, type SessionUser } from "@/lib/auth";
 import { Prisma } from "@prisma/client";
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(public status: number, message: string, public headers?: HeadersInit) {
     super(message);
   }
 }
@@ -26,7 +26,7 @@ export async function handle(fn: () => Promise<Response>): Promise<Response> {
     return await fn();
   } catch (err) {
     if (err instanceof ApiError) {
-      return Response.json({ error: err.message }, { status: err.status });
+      return Response.json({ error: err.message }, { status: err.status, headers: err.headers });
     }
     if (err instanceof Prisma.PrismaClientKnownRequestError) {
       if (["P2002", "P2003", "P2034"].includes(err.code)) {
@@ -42,8 +42,11 @@ export async function handle(fn: () => Promise<Response>): Promise<Response> {
 }
 
 export function requireTrustedRequest(req: Request) {
-  // Browsers control this header. API clients can make same-origin or direct requests.
-  if (req.headers.get("sec-fetch-site") === "cross-site") {
+  const site = req.headers.get("sec-fetch-site");
+  const origin = req.headers.get("origin");
+  const configuredOrigin = process.env.RSCR_PUBLIC_ORIGIN;
+  if (site === "cross-site" || site === "same-site" ||
+      (origin && configuredOrigin && origin !== new URL(configuredOrigin).origin)) {
     throw new ApiError(403, "Cross-site requests are blocked");
   }
 }

@@ -1,0 +1,6 @@
+{$RSCR_PUBLIC_HOST} {
+	request_body {
+		max_size 11MiB
+	}
+	reverse_proxy {$RSCR_UPSTREAM:127.0.0.1:3000}
+}
