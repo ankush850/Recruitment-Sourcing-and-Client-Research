@@ -2,6 +2,7 @@
   "name": "recruitment-sourcing-and-client-research",
   "version": "1.0.0",
   "private": true,
+  "license": "Apache-2.0",
   "engines": {
     "node": ">=24"
   },
@@ -15,6 +16,7 @@
     "db:reset": "prisma migrate reset",
     "db:seed": "node --enable-source-maps scripts/seed.mjs",
     "resumes:retention": "node scripts/resume-retention.mjs",
+    "recruiters:access": "node scripts/recruiter-access.mjs",
     "dev": "next dev -p 3000",
     "lint": "eslint .",
     "start": "node scripts/start.mjs",
@@ -89,6 +91,7 @@
     "uuid": "^11.1.0",
     "vaul": "^1.1.2",
     "word-extractor": "^1.0.4",
+    "yauzl": "3.4.0",
     "zod": "^4.0.2",
     "zustand": "^5.0.6"
   },

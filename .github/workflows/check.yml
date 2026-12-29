@@ -23,9 +23,9 @@ jobs:
         env:
           NEXT_TELEMETRY_DISABLED: "1"
       - if: runner.os == 'Linux'
-        run: npx playwright install --with-deps chromium
-      - if: runner.os == 'Linux'
         run: npm run test:browser
+        env:
+          RSCR_BROWSER_CHANNEL: chrome
 
   compose:
     runs-on: ubuntu-latest
@@ -80,6 +80,8 @@ jobs:
             result=$(psql -U rscr -d rscr_restore -Atc "SELECT COUNT(*) FROM \"Job\"")
             test "$result" = 1
           '
+      - if: matrix.file == 'docker-compose.postgres.yml'
+        run: sh scripts/verify-postgres-restore.sh
       - if: failure()
         run: docker compose -f "${{ matrix.file }}" logs
       - if: always()

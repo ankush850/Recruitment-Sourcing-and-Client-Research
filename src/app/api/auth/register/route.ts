@@ -3,12 +3,14 @@ import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { buildSessionCookie, createSessionToken, hashPassword, validNewPassword } from "@/lib/auth";
 import { ApiError, handle, json, readJson, str } from "@/lib/api";
+import { limitRequests } from "@/lib/request-limits";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const digest = (value: string) => createHash("sha256").update(value).digest();
 
 export async function POST(req: Request) {
   return handle(async () => {
+    limitRequests("register", 30);
     const body = await readJson<{ name?: string; email?: string; password?: string; token?: string }>(req);
     const name = str(body.name).trim();
     const email = str(body.email).trim().toLowerCase();

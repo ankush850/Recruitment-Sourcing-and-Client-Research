@@ -39,6 +39,8 @@ COPY --from=builder /app/active-schema ./active-schema
 COPY --from=builder /app/scripts/start.mjs ./scripts/start.mjs
 COPY --from=builder /app/scripts/baseline.mjs ./scripts/baseline.mjs
 COPY --from=builder /app/scripts/resume-retention.mjs ./scripts/resume-retention.mjs
+COPY --from=builder /app/src/lib/session-state.ts ./src/lib/session-state.ts
+COPY --from=builder /app/scripts/recruiter-access.mjs ./scripts/recruiter-access.mjs
 COPY docker-entrypoint.sh ./
 RUN chmod +x docker-entrypoint.sh
 

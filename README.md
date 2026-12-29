@@ -69,9 +69,10 @@ Container startup applies the checked-in Prisma migrations for the selected prov
 ## Accounts and candidate data
 
 - All accounts share the workspace. Give accounts only to recruiters who should have access to its records and files. Production signup requires the configured token. Local development without a token allows only the initial account.
-- Password hashes use bcrypt. Changing a password invalidates previous cookies and refreshes the current one. Cookies issued before this release require a new sign-in.
-- Before exposing a production instance, serve it over HTTPS behind a reverse proxy with login and upload rate limits. Set secure cookies and keep the database and upload directory private. The supplied Caddyfile is a local proxy example.
-- Uploads use a 10 MiB file limit and file signature checks. Scanned documents may need OCR outside RSCR. The parser uses heuristics, so confirm names, contact data, experience and education before saving.
+- Password hashes use bcrypt. Logout revokes the current session on the server. Password changes revoke previous cookies and refresh the current one. Cookies issued before this release require a new sign-in.
+- To offboard a recruiter, run `npm run recruiters:access -- disable recruiter@example.test`. In Compose, run `docker compose exec app node scripts/recruiter-access.mjs disable recruiter@example.test` with the matching Compose file. Replacing `disable` with `enable` restores account access and requires a new login. Only the host operator can run this command. Account state is stored under the private upload directory, so keep it persistent and included in backups. Restrict and rotate the registration token when offboarding.
+- For public HTTPS, point the host name at the reverse proxy, keep the app bound to loopback and configure `Caddyfile.production` with `RSCR_PUBLIC_HOST`. Set `RSCR_PUBLIC_ORIGIN` to the matching HTTPS origin and `COOKIE_SECURE=true`. The app enforces per-account and overall request limits for login and uploads. Limits are maintained in memory per app process. A multi-instance deployment should also enforce limits at its shared gateway.
+- Uploads use a 10 MiB file limit and file signature checks. Parsing runs in a separate process with a deadline and JavaScript heap limit. DOCX archives also have expanded-size and entry-count limits. Scanned documents may need OCR outside RSCR. Confirm parsed names, contact data, experience and education before saving.
 - Uploading a résumé stores it before the candidate is saved. Downloads require a reference from a saved candidate. Detached files become eligible for quarantine after 24 hours. Back up the database and upload volume together.
 
 ### Résumé retention
@@ -79,6 +80,8 @@ Container startup applies the checked-in Prisma migrations for the selected prov
 Run `npm run resumes:retention` to preview the number of old, unattached files. Stop every app instance before moving files, then run `npm run resumes:retention -- --apply --app-stopped`. In Compose, stop the app service and run `docker compose run --rm --entrypoint node app scripts/resume-retention.mjs --apply --app-stopped` with the matching Compose file. PostgreSQL must stay online.
 
 The command moves eligible files into a new folder under `UPLOAD_DIR/quarantine`. The app cannot download them from there. Review the quarantine and dispose of it according to your retention policy. To recover a file, move it back to the `resumes` directory under the original name.
+
+For a full recovery, capture a consistent database backup and upload volume while app writers are stopped. The upload volume includes both the `resumes` folder and the private `.auth` account state. Restore them to an isolated instance, record a successful authenticated download of a restored attachment, and verify account access settings. Rotate the signing secret before returning a disaster recovery instance to service and review any access changes made after the backup.
 
 ## Hiring workflow
 
@@ -113,4 +116,4 @@ Install Chromium for browser tests with `npx playwright install chromium`. On Wi
 - `scripts` contains deployment helpers and document fixtures.
 - `tests` contains the regression suites.
 
-Developed by Ankur Singh Rawat.
+Developed by Ankur Singh Rawat. Licensed under the [Apache License 2.0](LICENSE).

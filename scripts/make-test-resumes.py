@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Generate test resume files (PDF + DOCX) for verifying the upload & parse flow."""
-import subprocess, sys
+import sys
+from pathlib import Path
 
-PDF_PATH = "/home/z/my-project/scripts/test-resume.pdf"
-DOCX_PATH = "/home/z/my-project/scripts/test-resume.docx"
+ROOT = Path(__file__).resolve().parent
+PDF_PATH = str(ROOT / "test-resume.pdf")
+DOCX_PATH = str(ROOT / "test-resume.docx")
 
 # ---------- PDF via reportlab ----------
 try:
@@ -16,7 +18,7 @@ try:
     y = h - 30 * mm
     lines = [
         ("Rahul Malhotra", 16),
-        ("Email: rahul.malhotra.dev@gmail.com | Phone: +91 98765 12345", 10),
+        ("Email: rahul.fixture@example.test | Phone: +1 202-555-0142", 10),
         ("Location: New Delhi, India", 10),
         ("", 10),
         ("SUMMARY", 12),
@@ -48,12 +50,14 @@ except ImportError:
     sys.exit(1)
 
 # ---------- DOCX via python-docx ----------
+if "--pdf-only" in sys.argv:
+    sys.exit(0)
 try:
     from docx import Document
 
     doc = Document()
     doc.add_paragraph("Priya Nair")
-    doc.add_paragraph("Email: priya.nair.dev@example.com | Phone: +91 90909 11111")
+    doc.add_paragraph("Email: priya.fixture@example.test | Phone: +1 202-555-0143")
     doc.add_paragraph("Location: Kochi, India")
     doc.add_paragraph("")
     doc.add_paragraph("SKILLS")

@@ -1,6 +1,7 @@
 import path from "path";
 import { getStorage } from "@/lib/storage";
-import { getResumeParser } from "@/lib/resume-parser";
+import { parseResumeInWorker } from "@/lib/run-resume-parser";
+import { limitRequests } from "@/lib/request-limits";
 import { ApiError, handle, json, readBoundedBody, requireAuth } from "@/lib/api";
 
 const MAX_SIZE = 10 * 1024 * 1024; // 10 MB
@@ -28,7 +29,9 @@ function matchesSignature(ext: string, buf: Buffer): boolean {
  */
 export async function POST(req: Request) {
   return handle(async () => {
-    await requireAuth(req);
+    const user = await requireAuth(req);
+    limitRequests("resume-upload", 100);
+    limitRequests("resume-upload:" + user.id, 25);
 
     const contentType = req.headers.get("content-type");
     if (!contentType || !/^multipart\/form-data\s*;/i.test(contentType)) {
@@ -53,25 +56,21 @@ export async function POST(req: Request) {
       throw new ApiError(400, "File contents do not match the declared format");
     }
 
-    // 1) Store the file (local driver in Community Edition — pluggable for S3 later)
-    const key = await getStorage().save("resumes", filename, buffer);
-
-    // 2) Basic parsing (no AI) — modular behind the ResumeParser interface
     let parsed = { name: "", email: "", phone: "", skills: "", experience: "", education: "" };
     let parseError: string | null = null;
     try {
-      const parser = getResumeParser();
-      const text = await parser.extractText(buffer, filename);
-      if (text.trim().replace(/--\s*\d+\s*of\s*\d+\s*--/gi, "").trim()) {
-        parsed = parser.parse(text);
+      const result = await parseResumeInWorker(buffer, ext);
+      if (result) {
+        parsed = result;
       } else {
         parseError = "No readable text found. Enter details manually or upload a text-based copy.";
       }
     } catch (err) {
-      console.error("[parse-resume] extraction failed:", err);
-      parseError = "Could not extract text from this file. You can still fill the details manually.";
+      if (err instanceof ApiError) throw err;
+      throw new ApiError(422, "Could not safely parse this file. Try a text-based copy or enter the details manually.");
     }
 
+    const key = await getStorage().save("resumes", filename, buffer);
     return json({ resume: key, resumeName: filename, parsed, parseError }, 201);
   });
 }
