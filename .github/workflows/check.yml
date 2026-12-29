@@ -23,9 +23,9 @@ jobs:
         env:
           NEXT_TELEMETRY_DISABLED: "1"
       - if: runner.os == 'Linux'
-        run: npx playwright install --with-deps chromium
-      - if: runner.os == 'Linux'
         run: npm run test:browser
+        env:
+          RSCR_BROWSER_CHANNEL: chrome
 
   compose:
     runs-on: ubuntu-latest
