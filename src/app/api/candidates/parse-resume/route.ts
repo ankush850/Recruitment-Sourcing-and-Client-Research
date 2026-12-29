@@ -1,7 +1,7 @@
 import path from "path";
 import { getStorage } from "@/lib/storage";
 import { getResumeParser } from "@/lib/resume-parser";
-import { ApiError, handle, json, requireAuth } from "@/lib/api";
+import { ApiError, handle, json, readBoundedBody, requireAuth } from "@/lib/api";
 
 const MAX_SIZE = 10 * 1024 * 1024; // 10 MB
 const ALLOWED = [".pdf", ".doc", ".docx"];
@@ -30,7 +30,12 @@ export async function POST(req: Request) {
   return handle(async () => {
     await requireAuth(req);
 
-    const form = await req.formData().catch(() => null);
+    const contentType = req.headers.get("content-type");
+    if (!contentType || !/^multipart\/form-data\s*;/i.test(contentType)) {
+      throw new ApiError(400, "Expected multipart/form-data");
+    }
+    const body = await readBoundedBody(req, MAX_SIZE + 64 * 1024);
+    const form = await new Response(body, { headers: { "content-type": contentType } }).formData().catch(() => null);
     if (!form) throw new ApiError(400, "Expected multipart/form-data");
     const file = form.get("file");
     if (!(file instanceof File)) throw new ApiError(400, "Resume file is required");
@@ -57,7 +62,11 @@ export async function POST(req: Request) {
     try {
       const parser = getResumeParser();
       const text = await parser.extractText(buffer, filename);
-      parsed = parser.parse(text || "");
+      if (text.trim().replace(/--\s*\d+\s*of\s*\d+\s*--/gi, "").trim()) {
+        parsed = parser.parse(text);
+      } else {
+        parseError = "No readable text found. Enter details manually or upload a text-based copy.";
+      }
     } catch (err) {
       console.error("[parse-resume] extraction failed:", err);
       parseError = "Could not extract text from this file. You can still fill the details manually.";

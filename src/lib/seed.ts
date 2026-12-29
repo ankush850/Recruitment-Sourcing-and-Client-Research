@@ -1,19 +1,18 @@
 /**
- * OpenRecruitOS Community Edition — Demo data seeder (shared library)
+ * RSCR — Demo data seeder (shared library)
  *
  * Creates the admin user, 5 jobs, 15 candidates, applications across all
  * pipeline stages (incl. hires & rejections), 5 interviews and stage history.
  *
  * Idempotent: skips seeding when the database already contains data, so it is
- * safe to call on every server boot and from the CLI (`bun scripts/seed.ts`).
+ * safe to call during development startup or from `npm run db:seed`.
  *
  * Seed policy (enforced by src/instrumentation.ts on boot):
- *   SEED_DEMO_DATA=false        → never seed (clean production instance)
- *   SEED_DEMO_DATA=true         → seed if the database is empty
- *   unset + non-production      → seed if the database is empty (dev convenience)
- *   unset + production          → never seed
+ *   Development with SEED_DEMO_DATA=true seeds an empty database.
+ *   Production does not seed automatically.
  */
 import bcrypt from "bcryptjs";
+import { Prisma } from "@prisma/client";
 import { db } from "./db";
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 24 * 60 * 60 * 1000);
@@ -25,6 +24,13 @@ const dateOffset = (n: number) => {
 export type SeedResult = { seeded: boolean; reason?: string };
 
 export async function seedDemoData(log: (msg: string) => void = console.log): Promise<SeedResult> {
+  return db.$transaction((transaction) => seedWorkspace(transaction, log), {
+    isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+    timeout: 15_000,
+  });
+}
+
+async function seedWorkspace(db: Prisma.TransactionClient, log: (msg: string) => void): Promise<SeedResult> {
   // ---------------- Idempotency guard ----------------
   const [users, jobs] = [await db.user.count(), await db.job.count()];
   if (users > 0 || jobs > 0) {

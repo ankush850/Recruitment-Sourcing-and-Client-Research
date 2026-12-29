@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { hashPassword, verifyPassword } from "@/lib/auth";
+import { buildSessionCookie, createSessionToken, hashPassword, validNewPassword, verifyPassword } from "@/lib/auth";
 import { ApiError, handle, json, readJson, requireAuth, str } from "@/lib/api";
 
 /** Change password — basic user account management for Community Edition. */
@@ -10,18 +10,22 @@ export async function PUT(req: Request) {
     const current = str(body.currentPassword);
     const next = str(body.newPassword);
     if (!current || !next) throw new ApiError(400, "Current and new password are required");
-    if (next.length < 6 || next.length > 128) {
-      throw new ApiError(400, "New password must be between 6 and 128 characters");
+    if (!validNewPassword(next)) {
+      throw new ApiError(400, "Use at least 12 characters and at most 72 UTF-8 bytes");
     }
 
     const user = await db.user.findUnique({ where: { id: session.id } });
     if (!user || !(await verifyPassword(current, user.password))) {
       throw new ApiError(400, "Current password is incorrect");
     }
-    await db.user.update({
-      where: { id: session.id },
-      data: { password: await hashPassword(next) },
+    const password = await hashPassword(next);
+    const updated = await db.user.updateMany({
+      where: { id: session.id, password: user.password },
+      data: { password },
     });
-    return json({ ok: true });
+    if (!updated.count) throw new ApiError(409, "Password changed concurrently. Sign in again.");
+    const response = json({ ok: true });
+    response.headers.append("Set-Cookie", buildSessionCookie(await createSessionToken(session.id, password)));
+    return response;
   });
 }

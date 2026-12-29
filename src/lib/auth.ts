@@ -1,32 +1,31 @@
-// OpenRecruitOS — Authentication (JWT session cookie + bcrypt password hashing)
+// RSCR — Authentication (JWT session cookie + bcrypt password hashing)
 // Kept intentionally simple for the Community Edition.
 // Future commercial versions (SSO/SAML/SCIM) can replace this module behind the same interface.
 
 import { SignJWT, jwtVerify } from "jose";
 import bcrypt from "bcryptjs";
+import { createHmac } from "node:crypto";
 import { db } from "@/lib/db";
 
 const COOKIE_NAME = "rscr_session";
 const SESSION_DAYS = 7;
 const DEFAULT_DEV_SECRET = "rscr-dev-secret-change-me-in-production";
 
-let warnedInsecureSecret = false;
-
 function secretKey(): Uint8Array {
   const secret = process.env.JWT_SECRET || DEFAULT_DEV_SECRET;
-  if (
-    process.env.NODE_ENV === "production" &&
-    !warnedInsecureSecret &&
-    (!process.env.JWT_SECRET ||
-      secret === DEFAULT_DEV_SECRET ||
-      secret === "change-me-in-production")
-  ) {
-    warnedInsecureSecret = true;
-    console.warn(
-      "[auth] WARNING: Using default JWT_SECRET in production. Set a strong random JWT_SECRET."
-    );
+  if (process.env.NODE_ENV === "production" &&
+      (Buffer.byteLength(secret) < 32 || secret === DEFAULT_DEV_SECRET)) {
+    throw new Error("Set a unique random JWT_SECRET of at least 32 bytes");
   }
   return new TextEncoder().encode(secret);
+}
+
+function credentialTag(passwordHash: string) {
+  return createHmac("sha256", secretKey()).update("rscr-session:").update(passwordHash).digest("base64url");
+}
+
+export function validNewPassword(password: string) {
+  return password.length >= 12 && Buffer.byteLength(password) <= 72;
 }
 
 export type SessionUser = {
@@ -43,8 +42,8 @@ export async function verifyPassword(password: string, hash: string): Promise<bo
   return bcrypt.compare(password, hash);
 }
 
-export async function createSessionToken(userId: string): Promise<string> {
-  return new SignJWT({ sub: userId })
+export async function createSessionToken(userId: string, passwordHash: string): Promise<string> {
+  return new SignJWT({ sub: userId, credential: credentialTag(passwordHash) })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(`${SESSION_DAYS}d`)
@@ -58,9 +57,10 @@ export async function getSessionUserFromToken(token: string | undefined): Promis
     if (!payload.sub) return null;
     const user = await db.user.findUnique({
       where: { id: payload.sub },
-      select: { id: true, name: true, email: true },
+      select: { id: true, name: true, email: true, password: true },
     });
-    return user ?? null;
+    if (!user || payload.credential !== credentialTag(user.password)) return null;
+    return { id: user.id, name: user.name, email: user.email };
   } catch {
     return null;
   }
@@ -73,7 +73,12 @@ export async function getAuthUser(req: Request): Promise<SessionUser | null> {
     .split(";")
     .map((c) => c.trim())
     .find((c) => c.startsWith(`${COOKIE_NAME}=`));
-  const token = match ? decodeURIComponent(match.slice(COOKIE_NAME.length + 1)) : undefined;
+  let token: string | undefined;
+  try {
+    token = match ? decodeURIComponent(match.slice(COOKIE_NAME.length + 1)) : undefined;
+  } catch {
+    return null;
+  }
   return getSessionUserFromToken(token);
 }
 

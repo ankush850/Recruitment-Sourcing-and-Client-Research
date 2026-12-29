@@ -10,7 +10,7 @@ services:
     container_name: rscr-db
     environment:
       POSTGRES_USER: rscr
-      POSTGRES_PASSWORD: rscr
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: rscr
     volumes:
       - pg-data:/var/lib/postgresql/data
@@ -28,12 +28,14 @@ services:
         DATABASE_PROVIDER: postgresql
     container_name: rscr-app
     ports:
-      - "${APP_PORT:-3000}:3000"
+      - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-3000}:3000"
     environment:
-      DATABASE_URL: postgresql://rscr:rscr@db:5432/rscr
-      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
+      DATABASE_URL: postgresql://rscr:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/rscr
+      JWT_SECRET: ${JWT_SECRET:?Set a random JWT_SECRET in .env}
+      REGISTRATION_TOKEN: ${REGISTRATION_TOKEN:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
       UPLOAD_DIR: /app/uploads
-      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+      SEED_DEMO_DATA: "false"
     volumes:
       - app-uploads:/app/uploads
     depends_on:

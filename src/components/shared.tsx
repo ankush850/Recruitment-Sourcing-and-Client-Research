@@ -1,6 +1,6 @@
 "use client";
 
-// OpenRecruitOS — shared UI building blocks
+// RSCR — shared UI building blocks
 
 import { ReactNode, useEffect } from "react";
 import { format, isValid, parseISO } from "date-fns";

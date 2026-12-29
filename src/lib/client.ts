@@ -1,8 +1,8 @@
-// OpenRecruitOS — shared client-side types & typed API client
+// RSCR — shared client-side types & typed API client
 
 export type SessionUser = { id: string; name: string; email: string };
 
-export type AuthStatus = { users: number; firstRun: boolean };
+export type AuthStatus = { firstRun: boolean; registrationEnabled: boolean; tokenRequired: boolean };
 
 export type Job = {
   id: string;
@@ -171,8 +171,8 @@ export const apiClient = {
   /* auth */
   login: (email: string, password: string) =>
     api<SessionUser>("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
-  register: (name: string, email: string, password: string) =>
-    api<SessionUser>("/api/auth/register", { method: "POST", body: JSON.stringify({ name, email, password }) }),
+  register: (name: string, email: string, password: string, token: string) =>
+    api<SessionUser>("/api/auth/register", { method: "POST", body: JSON.stringify({ name, email, password, token }) }),
   authStatus: () => api<AuthStatus>("/api/auth/status"),
   logout: () => api<{ ok: boolean }>("/api/auth/logout", { method: "POST" }),
   me: () => api<SessionUser>("/api/auth/me"),

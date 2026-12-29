@@ -9,6 +9,11 @@ import { ALL_STAGES, STAGES } from "@/lib/constants";
 export async function GET(req: Request) {
   return handle(async () => {
     await requireAuth(req);
+    const now = new Date();
+    const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+      .map((part) => String(part).padStart(2, "0")).join("-");
+    const time = [now.getHours(), now.getMinutes()]
+      .map((part) => String(part).padStart(2, "0")).join(":");
 
     const [openJobs, totalJobs, totalCandidates, totalApplications, upcomingInterviews, totalInterviews, stageGroups, history] =
       await Promise.all([
@@ -16,7 +21,10 @@ export async function GET(req: Request) {
         db.job.count(),
         db.candidate.count(),
         db.application.count(),
-        db.interview.count({ where: { status: "Scheduled" } }),
+        db.interview.count({ where: {
+          status: "Scheduled",
+          OR: [{ date: { gt: today } }, { date: today, time: { gte: time } }],
+        } }),
         db.interview.count(),
         db.application.groupBy({ by: ["stage"], _count: { _all: true } }),
         db.applicationHistory.findMany({

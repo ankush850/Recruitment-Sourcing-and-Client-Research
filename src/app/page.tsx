@@ -14,6 +14,8 @@ export default function Page() {
   const [loading, setLoading] = useState(true);
   const [mode, setMode] = useState<AuthMode>("signin");
   const [firstRun, setFirstRun] = useState(false);
+  const [registrationEnabled, setRegistrationEnabled] = useState(false);
+  const [tokenRequired, setTokenRequired] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -34,7 +36,9 @@ export default function Page() {
       .then((s) => {
         if (!cancelled) {
           setFirstRun(s.firstRun);
-          if (s.firstRun) setMode("signup");
+          setRegistrationEnabled(s.registrationEnabled);
+          setTokenRequired(s.tokenRequired);
+          if (s.firstRun && s.registrationEnabled) setMode("signup");
         }
       })
       .catch(() => {
@@ -59,7 +63,12 @@ export default function Page() {
       return (
         <SignupView
           firstRun={firstRun}
-          onSignup={setUser}
+          tokenRequired={tokenRequired}
+          onSignup={(account) => {
+            setUser(account);
+            setFirstRun(false);
+            setRegistrationEnabled(tokenRequired);
+          }}
           onBackToSignIn={() => setMode("signin")}
         />
       );
@@ -67,8 +76,8 @@ export default function Page() {
     return (
       <LoginView
         onLogin={setUser}
-        firstRun={firstRun}
-        onSignUp={() => setMode("signup")}
+        firstRun={firstRun && registrationEnabled}
+        onSignUp={registrationEnabled ? () => setMode("signup") : undefined}
       />
     );
   }

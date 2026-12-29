@@ -1,6 +1,6 @@
-// OpenRecruitOS — File storage abstraction
+// RSCR — File storage abstraction
 // Community Edition ships a LocalStorage driver (files under /uploads).
-// A driver with the same interface (e.g. S3Storage) can be added for OpenRecruitOS Cloud
+// A driver with the same interface (e.g. S3Storage) can be added for a hosted deployment
 // without touching any caller code — just register it in `getStorage()`.
 
 import { promises as fs } from "fs";
@@ -45,8 +45,8 @@ class LocalStorage implements StorageDriver {
     const key = `${safeScope}/${randomUUID()}-${this.sanitize(filename)}`;
     const abs = this.resolveSafe(key);
     if (!abs) throw new Error("Invalid storage path");
-    await fs.mkdir(path.dirname(abs), { recursive: true });
-    await fs.writeFile(abs, data);
+    await fs.mkdir(path.dirname(abs), { recursive: true, mode: 0o700 });
+    await fs.writeFile(abs, data, { flag: "wx", mode: 0o600 });
     return key;
   }
 

@@ -1,4 +1,5 @@
 import { getStorage } from "@/lib/storage";
+import { db } from "@/lib/db";
 import { ApiError, handle, requireAuth } from "@/lib/api";
 
 /**
@@ -14,6 +15,8 @@ export async function GET(req: Request) {
       throw new ApiError(400, "Invalid storage key");
     }
 
+    const candidate = await db.candidate.findFirst({ where: { resume: key }, select: { id: true } });
+    if (!candidate) throw new ApiError(404, "Resume file not found");
     const data = await getStorage().read(key);
     if (!data) throw new ApiError(404, "Resume file not found");
 
@@ -31,7 +34,7 @@ export async function GET(req: Request) {
         "Content-Disposition": `inline; filename="${safeFilename}"`,
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "sandbox",
-        "Cache-Control": "private, max-age=3600",
+        "Cache-Control": "private, no-store",
       },
     });
   });

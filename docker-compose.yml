@@ -4,7 +4,6 @@
 #   cd Recruitment-Sourcing-and-Client-Research
 #   docker compose up -d
 #
-# Login with the demo account: admin@rscr.app / admin123
 # For a PostgreSQL-backed setup use: docker compose -f docker-compose.postgres.yml up -d
 
 services:
@@ -15,12 +14,14 @@ services:
         DATABASE_PROVIDER: sqlite
     container_name: rscr-app
     ports:
-      - "${APP_PORT:-3000}:3000"
+      - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-3000}:3000"
     environment:
       DATABASE_URL: file:/app/db/rscr.db
-      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
+      JWT_SECRET: ${JWT_SECRET:?Set a random JWT_SECRET in .env}
+      REGISTRATION_TOKEN: ${REGISTRATION_TOKEN:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
       UPLOAD_DIR: /app/uploads
-      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+      SEED_DEMO_DATA: "false"
     volumes:
       - app-db:/app/db
       - app-uploads:/app/uploads

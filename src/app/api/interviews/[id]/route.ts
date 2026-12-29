@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { validInterviewDate, validInterviewTime } from "@/lib/interview-time";
 import { ApiError, handle, json, readJson, requireAuth, str } from "@/lib/api";
 import { isValidInterviewStatus } from "@/lib/constants";
 
@@ -32,12 +33,12 @@ export async function PUT(req: Request, { params }: Params) {
     }
     if ("date" in body) {
       const date = str(body.date).trim();
-      if (!date) throw new ApiError(400, "Date is required");
+      if (!validInterviewDate(date)) throw new ApiError(400, "Provide a valid date");
       data.date = date;
     }
     if ("time" in body) {
       const time = str(body.time).trim();
-      if (!time) throw new ApiError(400, "Time is required");
+      if (!validInterviewTime(time)) throw new ApiError(400, "Provide a valid time");
       data.time = time;
     }
     if ("feedback" in body) data.feedback = str(body.feedback);

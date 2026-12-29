@@ -1,4 +1,4 @@
-// OpenRecruitOS Community Edition — Prisma Schema
+// RSCR — Prisma Schema
 // Entities: User, Job, Candidate, Application, ApplicationHistory, Interview
 
 generator client {

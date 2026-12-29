@@ -1,0 +1,86 @@
+name: Checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run db:generate
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+      - if: runner.os == 'Linux'
+        run: npx playwright install --with-deps chromium
+      - if: runner.os == 'Linux'
+        run: npm run test:browser
+
+  compose:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        file: [docker-compose.yml, docker-compose.postgres.yml]
+    env:
+      JWT_SECRET: ci-only-signing-key-for-the-compose-fixture
+      REGISTRATION_TOKEN: ci-only-registration-token-for-compose
+      POSTGRES_PASSWORD: ci_only_postgres_fixture
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: docker compose -f "${{ matrix.file }}" up --build -d
+      - run: node tests/deployment-smoke.mjs
+      - if: matrix.file == 'docker-compose.yml'
+        run: |
+          docker compose -f docker-compose.yml exec -T app node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { DatabaseSync, backup } from 'node:sqlite';
+          import { mkdtemp, rm } from 'node:fs/promises';
+          import { join } from 'node:path';
+          import { tmpdir } from 'node:os';
+
+          const directory = await mkdtemp(join(tmpdir(), 'rscr-restore-'));
+          const source = new DatabaseSync('/app/db/rscr.db', { readOnly: true });
+          let restored;
+          try {
+            const copy = join(directory, 'restored.db');
+            await backup(source, copy);
+            restored = new DatabaseSync(copy, { readOnly: true });
+            assert.equal(restored.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
+            assert.equal(restored.prepare('SELECT title FROM Job').get().title, 'Deployment test role');
+            assert.equal(restored.prepare('SELECT count(*) AS applied FROM _prisma_migrations').get().applied, 1);
+            console.log('SQLite backup and restore passed');
+          } finally {
+            restored?.close();
+            source.close();
+            await rm(directory, { recursive: true, force: true });
+          }
+          JS
+      - if: matrix.file == 'docker-compose.postgres.yml'
+        run: |
+          docker compose -f docker-compose.postgres.yml exec -T db sh -ec '
+            export PGPASSWORD="$POSTGRES_PASSWORD"
+            pg_dump -U rscr -Fc -f /tmp/rscr-check.dump rscr
+            createdb -U rscr rscr_restore
+            pg_restore -U rscr --exit-on-error -d rscr_restore /tmp/rscr-check.dump
+            result=$(psql -U rscr -d rscr_restore -Atc "SELECT COUNT(*) FROM \"Job\"")
+            test "$result" = 1
+          '
+      - if: failure()
+        run: docker compose -f "${{ matrix.file }}" logs
+      - if: always()
+        run: docker compose -f "${{ matrix.file }}" down --volumes

@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { Loader2, LogIn, ShieldCheck, UserPlus } from "lucide-react";
+import { Loader2, LogIn, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,8 +18,8 @@ export function LoginView({
   onSignUp?: () => void;
   firstRun?: boolean;
 }) {
-  const [email, setEmail] = useState("admin@rscr.app");
-  const [password, setPassword] = useState("admin123");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -128,14 +128,6 @@ export function LoginView({
             </div>
           )}
 
-          <div className="mt-6 flex items-start gap-2 rounded-lg border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
-            <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
-            <p>
-              <span className="font-medium text-foreground">Demo account</span> — email{" "}
-              <code className="rounded bg-background px-1 py-0.5 font-mono">admin@rscr.app</code>, password{" "}
-              <code className="rounded bg-background px-1 py-0.5 font-mono">admin123</code>
-            </p>
-          </div>
         </div>
 
         <p className="mt-6 text-center text-xs text-muted-foreground">
